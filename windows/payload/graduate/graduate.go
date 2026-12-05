@@ -306,7 +306,11 @@ func (e *env) targets(r roomReceipt) (boot, root device, err error) {
 // or a signature that an earlier recorded run of this program left there.
 func (e *env) ours(t device, rec *graduationRecord, allowed ...string) error {
 	if t.Sig.Type == "" {
-		if other := e.Tools.SignatureType(t.Path); other != "" && rec == nil {
+		// A record does not make any blkid signature ours: probeFS does not
+		// know types such as LVM2_member or BitLocker, so only the recorded
+		// filesystem of this program's own earlier copy (e.g. a btrfs mirror
+		// superblock neutralise left behind) is tolerated.
+		if other := e.Tools.SignatureType(t.Path); other != "" && (rec == nil || other != rec.Filesystem) {
 			return refuse("%s is not empty: it holds a %s signature", t.Path, other)
 		}
 		return nil

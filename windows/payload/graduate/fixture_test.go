@@ -113,6 +113,7 @@ type fakeTools struct {
 	mounted  map[string]string            // dir -> device
 	files    map[string]map[string]string // device -> files after the last unmount
 	failUUID string
+	sigType  string // what SignatureType reports for every device
 	calls    []string
 }
 
@@ -163,7 +164,7 @@ func (f *fakeTools) Unmount(dir string) error {
 
 func (f *fakeTools) Settle()                         {}
 func (f *fakeTools) Retrigger(string)                {}
-func (f *fakeTools) SignatureType(dev string) string { return "" }
+func (f *fakeTools) SignatureType(dev string) string { return f.sigType }
 
 type fixture struct {
 	t     *testing.T

@@ -173,6 +173,31 @@ func TestRefusals(t *testing.T) {
 	}
 }
 
+func TestBlkidSignatureOnlyToleratesTheRecordedFilesystem(t *testing.T) {
+	// probeFS does not know every blkid type (LVM2_member, BitLocker, ...),
+	// so a record must not make an arbitrary blkid signature ours.
+	fx := newFixture(t)
+	fx.tools.sigType = "LVM2_member"
+	plan := graduationRecord{State: stateCopying, BootPartitionGUID: bootGUID, RootPartitionGUID: rootGUID,
+		Filesystem: "xfs", SourceBootUUID: srcBootFS, SourceRootUUID: srcRootFS,
+		NativeBootUUID: "0b0b0b0b-9999-4999-8999-999999999999", NativeRootUUID: "0f0f0f0f-9999-4999-8999-999999999999"}
+	if err := writeRecord(filepath.Join(fx.dir, graduationRecordName), plan); err != nil {
+		t.Fatal(err)
+	}
+	expectRefusal(t, fx, "holds a LVM2_member signature")
+
+	// The recorded filesystem of this program's own earlier copy is tolerated.
+	fx2 := newFixture(t)
+	fx2.tools.sigType = "xfs"
+	if err := writeRecord(filepath.Join(fx2.dir, graduationRecordName), plan); err != nil {
+		t.Fatal(err)
+	}
+	mustRun(t, fx2)
+	if rec := fx2.record(); rec == nil || rec.State != stateGraduated {
+		t.Fatalf("the recorded filesystem was not tolerated: %+v", rec)
+	}
+}
+
 func TestResumeOverwritesOnlyOurOwnRecordedPartialCopy(t *testing.T) {
 	fx := newFixture(t)
 	// A power loss after the first MiB of root: the record says copying.
