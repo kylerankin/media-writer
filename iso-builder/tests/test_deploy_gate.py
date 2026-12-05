@@ -7,20 +7,26 @@ credentials exist it could publish to domains this project does not own. The
 job therefore runs only when the repository variable ISO_BUILDER_DEPLOY_ENABLED
 is 'true', on a push to main, and never on workflow_dispatch.
 """
+import sys
 from pathlib import Path
+
 import yaml
 
-WORKFLOW = yaml.safe_load((Path(__file__).parents[2] / '.github/workflows/iso-builder-ci.yml').read_text())
+ROOT = Path(__file__).parents[1]
+sys.path.insert(0, str(ROOT / 'tests'))
+from ci_sources import CI_YML  # noqa: E402
+
+WORKFLOW = yaml.safe_load(CI_YML.read_text())
 JOB = WORKFLOW['jobs']['deploy']
 
 
-def test_deploy_requires_the_opt_in_variable():
-    assert "vars.ISO_BUILDER_DEPLOY_ENABLED == 'true'" in JOB['if']
-
-
-def test_deploy_still_requires_main_and_push():
-    assert "github.ref == 'refs/heads/main'" in JOB['if']
-    assert "github.event_name == 'push'" in JOB['if']
+def test_deploy_gate_is_exactly_main_push_and_opt_in():
+    # Whole-expression equality, not `in`: a substring check would also pass a
+    # `||` form that runs the job on every push to main with the variable unset.
+    assert JOB['if'] == (
+        "github.ref == 'refs/heads/main' && github.event_name == 'push' "
+        "&& vars.ISO_BUILDER_DEPLOY_ENABLED == 'true'"
+    )
 
 
 def test_deploy_waits_for_e2e_and_wasm():
