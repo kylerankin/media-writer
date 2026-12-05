@@ -14,7 +14,6 @@
       "Bash(tail:*)",
       "Bash(wc:*)",
       "Bash(grep:*)",
-      "Bash(find:*)",
       "Bash(file:*)",
       "Bash(python3 -m json.tool:*)",
       "Bash(python3 -m py_compile:*)"
