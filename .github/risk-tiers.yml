@@ -1,0 +1,76 @@
+# Change risk tiers for this repository.
+#
+# Every change to media-writer lands in exactly one tier. The tier decides
+# how much review and what evidence a change needs before it merges. The
+# tiers codify the rules that already exist in AGENTS.md; where this file
+# and AGENTS.md disagree, AGENTS.md wins.
+#
+# This file records guidance for humans and agents. It does not gate
+# anything by itself — branch protection, required checks and the merge
+# queue remain the enforcement.
+
+version: 1
+
+tiers:
+  - id: low
+    name: Documentation and comments
+    summary: >-
+      Changes that cannot alter what ships: prose in docs/, README
+      updates, code comments, and corrections of stale facts.
+    requires:
+      - One approving review.
+      - Prose changes follow the STE rules and budget of the tree they land in.
+    examples:
+      - docs/ and README.md edits
+      - fixing a dead link or an outdated version number
+
+  - id: moderate
+    name: Code and CI behavior
+    summary: >-
+      Changes that alter behavior of an app, engine, script, catalog or
+      workflow, but do not publish anything and do not touch identity or
+      signing material.
+    requires:
+      - One approving review.
+      - The repository's checks for the touched tree pass; claims about
+        behavior carry a run id, per AGENTS.md.
+      - New or changed workflow files stay in sync with
+        .github/workflows/actions.lock.
+    examples:
+      - windows/, macos/, iso-builder/, bootc-migrate/ code changes
+      - .github/workflows edits that change no publishing path
+
+  - id: high
+    name: Publishing, releases and shared assets
+    summary: >-
+      Changes that can put an artifact in front of users or change
+      identity-bearing material: release workflows, release.yml,
+      windows-release.yml, windows-winget-publish.yml,
+      bootc-migrate-release.yml, brand/brand.json, and anything that
+      moves a version tag.
+    requires:
+      - The owner's explicit OK for each publish request, per AGENTS.md.
+      - One approving review in addition to that OK.
+      - Evidence of a test run for the change, not only reasoning.
+    examples:
+      - release workflow edits
+      - brand/brand.json changes applied with brand/apply.py
+
+  - id: forbidden-without-owner
+    name: Secrets, signing and infrastructure boundaries
+    summary: >-
+      Changes to secrets, environments, signature keys, package
+      visibility, runner hardware policy, or .ste-budget. Agents do not
+      make these changes at all; a human owner makes them directly.
+    requires:
+      - Human owner action only. No agent PR may contain these changes.
+    examples:
+      - .ste-budget edits (the budget is 0 and must never be raised)
+      - signing key or secret changes
+      - self-hosted runner configuration changes
+
+# Classification rules
+classification:
+  - A change lands in the highest tier any of its files touches.
+  - A change that mixes tiers is split, or reviewed at the higher tier.
+  - When unsure, treat the change as one tier higher.
