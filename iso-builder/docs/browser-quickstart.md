@@ -2,9 +2,11 @@
 
 ## One-click download (the default page)
 
-[iso.tunaos.org](https://iso.tunaos.org) opens on one screen: pick a desktop,
-optionally change **Based on**, and press the one button. What the button does
-depends on evidence, not preference (`app/public/quick-start.js`):
+The default page opens on one screen: pick a desktop, optionally change
+**Based on**, and press the one button. Upstream TunaOS serves this site at
+[iso.tunaos.org](https://iso.tunaos.org); this repository's own deploy job
+stays off until a maintainer confirms the domain and secrets. What the button
+does depends on evidence, not preference (`app/public/quick-start.js`):
 
 1. **Download the installer image.** The page uses this route when the
    catalog pins an installer image for the cell. CI built the image and
@@ -27,10 +29,8 @@ depends on evidence, not preference (`app/public/quick-start.js`):
    no installer pin. It needs an ISO for the image in `downloads.json`. No
    cell has one today: download.tunaos.org holds no ISOs, so `downloads.json`
    lists none (#676).
-4. The page can offer Escape Hatch, the native app in `desktop/`.
-   The download button starts with **Get** and names the app and your
-   operating system. It may use the former name, Bluefin Media Writer.
-   The app writes the USB stick on your computer.
+4. **Get Bluefin Media Writer.** The page uses this route when the native app
+   (`desktop/`) has a release. The app writes the USB stick on your computer.
 5. **Build on your computer.** The page shows the local instructions of the
    full builder.
 
@@ -44,10 +44,10 @@ that you need a Windows, Mac or Linux PC and a USB stick of 16 GB or larger.
 Its button sends the page link to your computer, or copies the link when the
 phone cannot share it. The link opens the page on the same desktop and base.
 
-Escape Hatch can have a release for your operating system. Then the
+Bluefin Media Writer can have a release for your operating system. Then the
 page also offers it under the button on the other routes. It says the app
-can write the USB stick for you, and may use its former name, Bluefin Media Writer.
-Two links follow the download button:
+downloads TunaOS and writes the USB stick for you. Two links follow the
+download button:
 
 - **Open in Media Writer** opens the installed app on the selected image
   (`tunaos-media-writer://build?target=<catalog target id>`, for example
@@ -85,7 +85,8 @@ after install.
 
 ## The full builder
 
-Open the full builder ([iso.tunaos.org/?customize=1](https://iso.tunaos.org/?customize=1))
+Open the full builder (add `?customize=1` to the site URL, as at
+[iso.tunaos.org/?customize=1](https://iso.tunaos.org/?customize=1))
 to choose any image. A cell with a pinned installer image offers
 **Download the installer image**: the tab fetches the image, verifies it,
 and saves one file. The file boots as an ISO and also works with `dd`.
