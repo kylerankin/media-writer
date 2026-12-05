@@ -1,30 +1,34 @@
 # agent-tasks.md: task traceability for agents
 
-Every task an AI agent does in this repository gets one row in the table below.
-A row links the task to its issue, its branch, its pull request and its status,
-so a person can see what agents are working on and what they finished.
+AI agents do work in this repository for the project.
+This file says where the trace of that work lives.
+It has no table of its own.
 
-The rules for doing the work live in [`AGENTS.md`](AGENTS.md) and in the
-`AGENTS.md` of each directory. This file only tracks the work.
+## Where the trace is
 
-## How to add a row
+The trace has three parts:
 
-- One row per task. Add it when the agent opens the branch, not when it merges.
-- Use the status words this repo already uses: "proven" (a run id or merged PR
-  backs it), "unproven" (claimed, not verified) and "not run".
-- Link the issue and the pull request. Never paste their bodies here.
-- Update the status when the PR merges or closes. Do not delete rows; a closed
-  row is part of the history.
-- Keep rows short. One line each.
+- The issue records the task.
+- The branch carries the work.
+- The pull request links back to the issue with a `Closes #N` line.
 
-## Tasks
+To see the agent work in flight, open the search for open pull requests:
+<https://github.com/projectbluefin/media-writer/pulls?q=is%3Apr+is%3Aopen>
 
-| Date | Task | Issue | Branch | PR | Status |
-|---|---|---|---|---|---|
-| 2026-12-05 | Add this task-traceability log | #56 | chore/agent-task-traceability-56 | (open) | unproven |
+To see the finished work, open the search for merged pull requests:
+<https://github.com/projectbluefin/media-writer/pulls?q=is%3Apr+is%3Amerged>
 
-## What this file is not
+A search never conflicts and never goes stale. That is why this file keeps
+no shared table.
 
-It is not a test report. Test results go where the repo says: run ids in PRs,
-the screenshots branch for pictures. It is not a session log. Long notes stay
-in the pull request that did the work.
+## Status words
+
+`AGENTS.md` defines the status words: "proven", "unproven" and "not run".
+A claim counts only with a run id and with pictures that you opened.
+Use these words in the pull request that does the work, not in this file.
+
+## Per-task logs
+
+The ACMM L6 criterion also accepts `.agent/tasks/` or `docs/agent-tasks/`.
+One file per task in such a directory does not conflict between agents.
+A maintainer who wants a per-task log can add one there.
