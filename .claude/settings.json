@@ -7,7 +7,6 @@
       "Bash(git diff:*)",
       "Bash(git log:*)",
       "Bash(git show:*)",
-      "Bash(git fetch:*)",
       "Bash(ls:*)",
       "Bash(cat:*)",
       "Bash(head:*)",
