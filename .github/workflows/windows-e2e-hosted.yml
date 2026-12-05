@@ -531,8 +531,10 @@ jobs:
 
       # inno: the guest runs the production setup silently from the OEM payload
       # and the preview installer from the native GUI path. inno-unavailable:
-      # the runner gets a robocopy of the package, loudly. Anything else stops
-      # the run.
+      # the GUI cell gets a robocopy of the package, loudly; an OEM cell stops
+      # here, because it installs the shell only through the production setup
+      # and would otherwise fail hours later, after the full install and boot.
+      # Anything else stops the run.
       - name: Stage the native setup and preview installers
         if: ${{ env.NATIVE == 'true' }}
         run: |
@@ -552,6 +554,9 @@ jobs:
               echo "WOOTC_E2E_SETUP_BRAND=$WOOTC_E2E_BRAND" >> "$GITHUB_ENV"
               echo "WOOTC_E2E_NATIVE_INSTALLER=inno" >> "$GITHUB_ENV" ;;
             inno-unavailable)
+              if [ "${{ inputs.gui_install }}" != true ]; then
+                echo "::error::the pinned Inno compiler was unavailable; the OEM cell installs the shell only through the production setup, so it cannot check the first-boot summary"; exit 1
+              fi
               echo "::warning::the pinned Inno compiler was unavailable; this run copies the package with robocopy and does NOT prove the setup or preview installers"
               echo "WOOTC_E2E_NATIVE_INSTALLER=robocopy" >> "$GITHUB_ENV" ;;
             *)
