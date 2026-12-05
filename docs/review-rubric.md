@@ -23,11 +23,11 @@ feedback loop.
 | Line | Question | Pass when |
 |---|---|---|
 | Scope | Does the PR do one job? | The title, the body and the diff agree. |
-| Evidence | Does a claim carry proof? | A run id, a log, or a picture that the reviewer opened. |
+| Evidence | Does a claim carry proof? | A run id and a picture that the reviewer opened. |
 | Status words | Does the prose use proven, unproven, or not run? | Each status word matches the evidence. |
 | Docs | Are docs and README current? | The same PR updates them, or a linked PR is named. |
 | Tests | Do the tests cover the change? | New logic has a test. Old tests still pass. |
-| Safety | Does the PR touch secrets, keys, or publish workflows? | The owner gave an explicit OK for each publish. |
+| Safety | Does the PR touch secrets, keys, or publish workflows? | The change does not touch secrets, environments, keys or package visibility. The owner gave an explicit OK for each publish. |
 | Style | Is the prose clear and short? | The STE check passes with the same budget. |
 | History | Does the branch rebase cleanly on main? | No force-push. No merge commits in the queue path. |
 
