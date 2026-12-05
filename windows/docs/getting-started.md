@@ -29,15 +29,15 @@ behavior for the particular package; do not assume it from the brand name.
 The planned winget command is `winget install TunaOS.wootc`.
 It is not an installation route until Microsoft's package review is complete.
 
-To check an older published download, compare its `SHA256SUMS` entry with
-PowerShell's output:
+To check the current MSI, compare the release's `SHA256SUMS` entry with
+PowerShell's output for the file you downloaded:
 
 ```powershell
-Get-FileHash .\wootc.exe -Algorithm SHA256
+Get-FileHash .\Bluefin-Media-Writer-Windows-x64.msi -Algorithm SHA256
 ```
 
-For a native setup, use that package's actual filename and its release's
-`native-SHA256SUMS`. A checksum match does not identify the publisher.
+For an older published download, use that package's actual filename and its
+release's checksum file. A checksum match does not identify the publisher.
 Current engine source also authenticates a signed manifest for boot artifacts;
 that is separate from a Windows executable's publisher signature.
 
