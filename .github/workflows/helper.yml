@@ -17,8 +17,9 @@ name: media-writer-helper
 # engine-smoke (dispatch only, engine_smoke=true) — a real ISO build of the
 #          smallest catalog desktop with the shipped binaries on each OS.
 #
-# On a schedule run, engine-vulncheck is the only job: test and cross re-run
-# the full matrix weekly for nothing, and engine-smoke stays dispatch-only.
+# On a schedule run, test, cross and engine-vulncheck all run, so a green
+# scheduled run really means main is green (ci-alert closes its alert issue
+# on success). engine-smoke stays dispatch-only.
 
 on:
   pull_request:
@@ -98,7 +99,7 @@ jobs:
   test:
     name: test (${{ matrix.os }})
     needs: changes
-    if: needs.changes.outputs.run == 'true' && github.event_name != 'schedule'
+    if: needs.changes.outputs.run == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -165,7 +166,7 @@ jobs:
   cross:
     name: build (${{ matrix.goos }}/${{ matrix.goarch }})
     needs: changes
-    if: needs.changes.outputs.run == 'true' && github.event_name != 'schedule'
+    if: needs.changes.outputs.run == 'true'
     strategy:
       fail-fast: false
       matrix:
