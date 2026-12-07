@@ -951,7 +951,16 @@ qga_sync_oem() {
 # process into the next attempt.  Do not remove C: or the Windows disk.
 reset_oem_attempt() {
     step "Resetting prior OEM handoff state..."
-    qga_powershell '$ErrorActionPreference = "Stop"
+    # Give this reset its own bound instead of the 60s QGA default. On a fresh
+    # install it runs while Windows is still busy with its first logon and the
+    # autostarted OEM setup, so the process and task queries can take longer
+    # than a minute. With the default bound `timeout 60` killed the client and
+    # the run aborted with a bare "exit 124" and no reason (E2E nightly
+    # 47612266654, #237). Every step of the reset is safe to repeat, so retry
+    # once and then fail with a message that names this step.
+    local reset_timeout="${WOOTC_E2E_OEM_RESET_TIMEOUT:-180}" reset_attempt reset_rc=0
+    for reset_attempt in 1 2; do
+        if WOOTC_QGA_CALL_TIMEOUT="$reset_timeout" qga_powershell '$ErrorActionPreference = "Stop"
 cmd.exe /d /c "schtasks.exe /Delete /TN wootc-e2e-setup /F >NUL 2>&1"
 $holders = { $_.ProcessId -ne $PID -and ($_.CommandLine -like "*run-wootc-e2e.ps1*" -or $_.CommandLine -like "*setup-wootc.ps1*") }
 Get-CimInstance Win32_Process | Where-Object $holders | ForEach-Object { Invoke-CimMethod -InputObject $_ -MethodName Terminate | Out-Null }
@@ -962,7 +971,18 @@ foreach ($path in $oldPaths) {
     if (Test-Path -LiteralPath $path -ErrorAction Stop) { throw "failed to clear prior E2E state" }
 }
 if (@(Get-CimInstance Win32_Process | Where-Object $holders).Count) { throw "prior OEM process survived reset" }
-if (@(Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskName -eq "wootc-e2e-setup" }).Count) { throw "prior OEM task survived reset" }'
+if (@(Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskName -eq "wootc-e2e-setup" }).Count) { throw "prior OEM task survived reset" }'; then
+            reset_rc=0
+            break
+        else
+            reset_rc=$?
+        fi
+        warn "OEM handoff reset did not finish (attempt $reset_attempt/2, exit $reset_rc, bound ${reset_timeout}s)"
+    done
+    if [ "$reset_rc" -ne 0 ]; then
+        fail "Could not reset the prior OEM handoff state through QGA (exit $reset_rc, bound ${reset_timeout}s per attempt); the setup run would overlap a stale OEM attempt"
+        return 1
+    fi
     # An interrupted OEM arm (killed above, or killed during the snapshot
     # PRIME) copies shimx64.efi/grubx64.efi into EFI\fedora before it writes
     # grub.cfg — setup-wootc.ps1 stages the binaries first — so the GUI arm
@@ -2746,7 +2766,7 @@ qga_wait_windows "${WOOTC_E2E_WINDOWS_QGA_TIMEOUT:-2700}"
 # hardware clock starts at UTC. Windows reads it in its own zone, and a
 # reused disk is already in the seed's zone (Tokyo): Windows ran 9 hours
 # slow, the deployer took that clock, and the layer gate rejected its
-# evidence (#24). Set the guest clock from this host. Windows writes the
+# evidence (tuna-os/media-writer#24). Set the guest clock from this host. Windows writes the
 # RTC in its zone from it, which the clock handoff then describes.
 if qga_call settime >/dev/null 2>&1; then
     pass "Windows clock set from the host over QGA"
@@ -4994,6 +5014,7 @@ else
          systemctl status wootc-host-bind --no-pager 2>&1 | tail -4; \
          echo "ntfs-src:  $(findmnt -n /run/initramfs/wootc-host 2>/dev/null || echo ABSENT)"; \
          echo "passthru:  enabled=$(systemctl is-enabled wootc-passthrough 2>&1) active=$(systemctl is-active wootc-passthrough 2>&1)"; \
+         journalctl -u wootc-passthrough --no-pager 2>/dev/null | grep -E "files-copy|files/|Documents|BitLocker|bitlk|bridging|no name match|profile map|summary:" | tail -12; \
          journalctl -u wootc-passthrough --no-pager 2>/dev/null | tail -6' 2>/dev/null || true)
         [ -n "$USERDATA_DIAG" ] && break
         sleep 5
@@ -5002,6 +5023,13 @@ else
     printf '%s\n' "$USERDATA_DIAG" | sed 's/^/  /'
     PASSTHROUGH_OK=false
 fi
+
+# The rest of the migration (account, folders, apps, Wi-Fi, look...) against
+# the seeded manifest. A Phase-3 run already did this before graduating.
+# Measure it before the BitLocker proof below edits the imported Documents
+# copy on purpose; afterwards the folders check saw that edit as a difference
+# (run 47686552434).
+migration_check_phase2 || true
 
 if [ "${WOOTC_E2E_BITLOCKER:-off}" = "on" ]; then
     # Exercise the destination as the ordinary desktop user, then read it
@@ -5047,10 +5075,6 @@ if [ "${WOOTC_E2E_BITLOCKER:-off}" = "on" ]; then
         info "  encrypted source readback: ${ORIGINAL_DOC:-<empty>}"
     fi
 fi
-
-# The rest of the migration (account, folders, apps, Wi-Fi, look...) against
-# the seeded manifest. A Phase-3 run already did this before graduating.
-migration_check_phase2 || true
 
 # ── HARD GATE: prove Phase 2 actually ran ───────────────────────────────────
 # Everything above passes on the ABSENCE of error strings, and the reboot step
