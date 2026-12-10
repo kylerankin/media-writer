@@ -229,6 +229,16 @@ pub fn print_readiness(report: &PreflightReport) {
         return;
     }
 
+    // run_migration refuses a BIOS host (tuna-os/media-writer#167 C3), so do
+    // not promise a GRUB2 plan the migration will reject.
+    if !report.is_uefi {
+        println!(
+            "\nBootloader: None — legacy BIOS is refused; --force adds a GRUB2-only entry \
+             that no image will update."
+        );
+        return;
+    }
+
     // We migrate to systemd-boot by lifting the loader binary out of the target image,
     // so the source OS no longer needs to ship systemd-boot. The systemd_boot_binaries_present
     // field is now purely informational (warning if neither side ships it).

@@ -46,7 +46,7 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
 - The check covers the first installed image only. Later `bootc upgrade`
   runs on the migrated system are not checked by this tool.
 
-### Fixed (legacy BIOS, #167 C3)
+### Fixed (legacy BIOS, tuna-os/media-writer#167 C3)
 - The OSTree to composefs migration refuses a computer that starts with
   legacy BIOS, before it changes anything. Before, it added a composefs
   entry to the source's GRUB, which a composefs target such as Dakota never

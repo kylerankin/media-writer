@@ -64,7 +64,7 @@ pub struct EtcPolicy<'a> {
 }
 
 /// Why the OSTree -> composefs migration refuses a legacy BIOS host, or
-/// `None` when it may go on (#167 C3).
+/// `None` when it may go on (tuna-os/media-writer#167 C3).
 ///
 /// On BIOS the migration can only add a composefs entry to the source's own
 /// GRUB. A composefs target such as Dakota ships no GRUB and no bootupd, so
