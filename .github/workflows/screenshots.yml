@@ -29,6 +29,8 @@ concurrency:
 
 jobs:
   test:
+    # Separate job on purpose: the unpinned pytest install must not run in the
+    # job that holds contents: write and GH_TOKEN (that is publish, below).
     if: >-
       github.event_name != 'workflow_run' || (
         github.event.workflow_run.conclusion == 'success' &&
