@@ -118,6 +118,13 @@ Phase 1, app side. The code is in [`macos-app/MacMove`](macos-app/MacMove):
 - [x] The rehearsal on a disk image. The app runs the real
       `diskutil apfs resizeContainer` with TUNAESP and TUNABOX on an APFS
       image. A shrink refuses a container that is not on the named disk.
+- [x] Exporter v1 into the box, in the Windows layout with a
+      `source: macos` manifest (D3): the user folders, Firefox, Chrome
+      bookmarks and history, the fonts that the person added, the wallpaper
+      that the person added (D14), dark mode and accent, the current Wi-Fi
+      network (D8), the account details and the app bundle IDs.
+- [x] The Linux import job. It mounts the box image from each runner and
+      runs the wootc importers against it, with no change to them.
 
 Intel Phase 1, agent side: the post-restart installer and the Startup Disk
 step have landed. No run on real hardware proves them yet. This does not
