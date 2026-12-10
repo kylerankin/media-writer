@@ -392,8 +392,9 @@ Things to confirm in the report:
   means the conversion is done, and the tool swaps the deployment image
   instead (`bootc switch`). Only `none` (not a bootc deployment) is a blocker.
 - `UEFI Boot Mode: Yes` + `NVRAM writable: Yes` — required for the
-  systemd-boot path; with locked NVRAM pass `--bootloader grub2`. Legacy BIOS
-  is refused; `--force` adds a GRUB2-only entry that no image will update.
+  systemd-boot path; with locked NVRAM pass `--bootloader grub2`. The tool
+  refuses legacy BIOS; `--force` adds a GRUB2-only entry that no image will
+  update.
 - `ESP Free Space: ≥ 150 MB` — we copy `systemd-bootx64.efi` from the
   target image onto the ESP.
 - `Reflink (CoW) Support: Yes` — btrfs and XFS both support reflink.
@@ -698,8 +699,8 @@ What's intentionally *not* carried forward:
 ## Requirements
 
 - Booted on an OSTree-backed bootc system (Bluefin, Aurora, Silverblue…)
-- UEFI firmware (legacy BIOS is refused unless `--force`); writable NVRAM for
-  the systemd-boot path, otherwise GRUB2 fallback
+- UEFI firmware (the tool refuses legacy BIOS unless you pass `--force`);
+  writable NVRAM for the systemd-boot path, otherwise GRUB2 fallback
 - Btrfs or XFS sysroot with reflink/CoW support
 - ESP with ≥150 MB free
 - ≥ `1.1 × ostree_repo_size` free on `/sysroot/composefs` (no reflink: 1.5×)
