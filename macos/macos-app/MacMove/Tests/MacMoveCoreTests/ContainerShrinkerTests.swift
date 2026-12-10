@@ -48,10 +48,10 @@ final class ContainerShrinkerTests: XCTestCase {
         // The roles and PARTUUIDs for stub_info.json, from diskutil's DiskUUID.
         XCTAssertEqual(report.stubInfo?.partitions.map(\.role), ["esp", "box", "target"])
         XCTAssertEqual(report.stubInfo?.partitions.map(\.uuid), [
-            "2E6F8B43-9C7A-4E7B-8D9C-1A2B3C4D5E61",
-            "2E6F8B43-9C7A-4E7B-8D9C-1A2B3C4D5E62",
-            "2E6F8B43-9C7A-4E7B-8D9C-1A2B3C4D5E63",
-        ])
+            "2e6f8b43-9c7a-4e7b-8d9c-1a2b3c4d5e61",
+            "2e6f8b43-9c7a-4e7b-8d9c-1a2b3c4d5e62",
+            "2e6f8b43-9c7a-4e7b-8d9c-1a2b3c4d5e63",
+        ], "PARTUUIDs must be lower case: udev's by-partuuid links are")
     }
 
     func testNoTunaRootOrNoPartUUIDFails() throws {

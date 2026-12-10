@@ -24,7 +24,10 @@ public struct StubInfo: Codable, Equatable {
                   let uuid = part.uuid, !uuid.isEmpty, let role = Self.roles[name] else {
                 return nil
             }
-            result.append(Partition(name: name, role: role, uuid: uuid))
+            // udev names /dev/disk/by-partuuid entries in lower case, and the
+            // agent resolves the recorded uuid literally, so store it lower case
+            // even though diskutil reports DiskUUID in upper case.
+            result.append(Partition(name: name, role: role, uuid: uuid.lowercased()))
         }
         partitions = result
     }

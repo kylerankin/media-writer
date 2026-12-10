@@ -118,7 +118,7 @@ root_fs=$(diskutil info -plist "$root_part" | plutil -extract FilesystemType raw
 jq . "$OUT/stub_info.json"
 for pair in "esp:$esp_part" "box:$box_part" "target:$root_part"; do
     role=${pair%%:*}; part=${pair#*:}
-    want=$(diskutil info -plist "$part" | plutil -extract DiskUUID raw - 2>/dev/null || true)
+    want=$(diskutil info -plist "$part" | plutil -extract DiskUUID raw - 2>/dev/null | tr 'A-Z' 'a-z' || true)
     got=$(jq -r --arg r "$role" '.partitions[] | select(.role == $r) | .uuid' "$OUT/stub_info.json")
     [[ -n "$want" && "$got" == "$want" ]] || fail "stub_info.json role $role: $got, diskutil says $want"
 done
