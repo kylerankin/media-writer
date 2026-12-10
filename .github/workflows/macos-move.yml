@@ -213,6 +213,8 @@ jobs:
       - name: import the box with the wootc importers
         working-directory: macos
         run: |
+          # The tee must not hide a failed check.
+          set -o pipefail
           sudo modprobe exfat || true
           sudo scripts/mac-move-import.sh "$RUNNER_TEMP/box/box.img.gz" 2>&1 | tee "$RUNNER_TEMP/import.log"
       - name: summary

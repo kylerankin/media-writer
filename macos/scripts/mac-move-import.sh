@@ -63,6 +63,9 @@ set -Eeuo pipefail
 dnf install -y -q rsync python3 util-linux jq fontconfig findutils >/dev/null
 install -m755 /scripts/wootc-* /usr/local/bin/
 install -D -m644 /scripts/lib/wootc_import_safety.py /usr/local/lib/wootc/wootc_import_safety.py
+# wootc-import-browser and wootc-wifi-bridge source this from ../lib/wootc,
+# where deploy.sh installs it on a real system.
+install -D -m644 /scripts/lib/wootc-chooser.sh /usr/local/lib/wootc/wootc-chooser.sh
 mkdir -p /usr/lib/wootc/plugins.d && cp -a /scripts/plugins.d/* /usr/lib/wootc/plugins.d/
 mountpoint -q /run/wootc/host || mount --bind /run/wootc/host /run/wootc/host
 
