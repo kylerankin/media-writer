@@ -185,7 +185,9 @@ public struct BoxExporter {
     ]
 
     /// Names that macOS makes for itself. They are not the person's files.
-    static let ignoredNames: Set<String> = [".DS_Store", ".localized", "Icon\r", ".parentlock", "parent.lock", "lock"]
+    static let ignoredNames: Set<String> = [".DS_Store", ".localized", "Icon\r"]
+    /// The lock files of a running Firefox: skipped only in the Firefox profile tree.
+    static let firefoxLockNames: Set<String> = [".parentlock", "parent.lock", "lock"]
 
     public var now: () -> Date
 
@@ -418,7 +420,8 @@ public struct BoxExporter {
             for url in items.sorted(by: { $0.path < $1.path }) {
                 let name = url.lastPathComponent
                 guard let relative = relativePath(url) else { continue }
-                if BoxExporter.ignoredNames.contains(name) { continue }
+                if BoxExporter.ignoredNames.contains(name)
+                    || (category == .firefox && BoxExporter.firefoxLockNames.contains(name)) { continue }
                 if name.hasSuffix(".photoslibrary") {
                     skipped.append(BoxManifest.Skipped(category: category, source: relativeSource(url),
                                                        reason: .photosLibrary, size: 0))
@@ -453,14 +456,21 @@ public struct BoxExporter {
         let output = try FileHandle(forWritingTo: target)
         var hasher = SHA256Stream()
         var size: Int64 = 0
-        while true {
-            let chunk = input.readData(ofLength: 1 << 20)
-            if chunk.isEmpty { break }
-            hasher.update(chunk)
-            output.write(chunk)
-            size += Int64(chunk.count)
+        // The throwing read/write APIs (not readData/write) so an I/O error,
+        // such as a full box, throws instead of raising an uncatchable
+        // Objective-C exception. A failed copy leaves no partial file behind.
+        do {
+            while let chunk = try input.read(upToCount: 1 << 20), !chunk.isEmpty {
+                hasher.update(chunk)
+                try output.write(contentsOf: chunk)
+                size += Int64(chunk.count)
+            }
+            try output.close()
+        } catch {
+            try? output.close()
+            try? FileManager.default.removeItem(at: target)
+            throw error
         }
-        try output.close()
         if let modified = (try? source.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate {
             try? FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: target.path)
         }

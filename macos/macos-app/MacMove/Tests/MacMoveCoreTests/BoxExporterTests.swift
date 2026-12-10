@@ -17,6 +17,7 @@ final class BoxExporterTests: XCTestCase {
         box = root.appendingPathComponent("box")
         try FileManager.default.createDirectory(at: box, withIntermediateDirectories: true)
         try write("Documents/taxes.txt", "tax-return")
+        try write("Documents/lock", "a person's file that happens to be named lock")
         try write("Documents/Work/plan.md", "the plan")
         try write("Documents/Case.txt", "upper")
         caseSensitive = !FileManager.default.fileExists(atPath: home.appendingPathComponent("Documents/case.txt").path)
@@ -91,6 +92,8 @@ final class BoxExporterTests: XCTestCase {
 
         let fm = FileManager.default
         XCTAssertFalse(fm.fileExists(atPath: box.appendingPathComponent("\(u)/Documents/.DS_Store").path))
+        XCTAssertEqual(try boxText("\(u)/Documents/lock"), "a person's file that happens to be named lock",
+                       "only the Firefox profile tree skips files named lock")
         XCTAssertFalse(fm.fileExists(atPath: box.appendingPathComponent(
             "\(u)/AppData/Roaming/Mozilla/Firefox/Profiles/abc.default-release/lock").path))
         XCTAssertFalse(fm.fileExists(atPath: box.appendingPathComponent(
@@ -185,6 +188,18 @@ final class BoxExporterTests: XCTestCase {
         let apps = try JSONDecoder().decode(Apps.self, from: Data(contentsOf: box.appendingPathComponent("macos/apps.json")))
         XCTAssertEqual(apps.source, "macos")
         XCTAssertEqual(apps.apps.map(\.bundleId), ["org.mozilla.firefox"])
+    }
+
+    func testFailedCopyLeavesNoPartialFile() throws {
+        // A copy that cannot finish must not leave a truncated file in the box:
+        // wootc-convert-dir would otherwise copy it into the Linux home.
+        // A directory as the source makes the read throw (EISDIR on Linux;
+        // FileHandle(forReadingFrom:) itself fails on Darwin), after the
+        // target file has already been created.
+        let notAFile = home.appendingPathComponent("Documents/Work")
+        let target = box.appendingPathComponent("partial.bin")
+        XCTAssertThrowsError(try BoxExporter.copy(notAFile, to: target))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
     }
 
     func testHelpers() {
