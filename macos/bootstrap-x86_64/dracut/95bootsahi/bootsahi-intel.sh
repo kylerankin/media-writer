@@ -153,13 +153,15 @@ UNIT
 # before the agent starts: the agent's own type change (sgdisk, then partx -u)
 # makes the kernel read the table again and would bring the partitions back
 # (run 48311559167). The state lives in a file, because the hook is a separate
-# process.
+# process. Hiding is fail-closed: a failure here stops the agent's install,
+# because carrying on with Apple's ESP visible is how run 48302702786 put the
+# loader there.
 HIDDEN_STATE="$RUN_DIR/hidden-esps"
 hide_other_esps() { # tunaesp-device
-    local esp="$1" base disk part num type
+    local esp="$1" base disk part num type rc=0
     base=$(basename "$(readlink -f "$esp")")
     disk=$(basename "$(dirname "$(readlink -f "/sys/class/block/$base")")")
-    [ -n "$disk" ] && [ -b "/dev/$disk" ] || return 0
+    [ -n "$disk" ] && [ -b "/dev/$disk" ] || { mark "[FAIL] cannot find the disk of $esp"; return 1; }
     for part in /sys/class/block/"$disk"/"$disk"*; do
         [ -e "$part/partition" ] || continue
         [ "$(basename "$part")" = "$base" ] && continue
@@ -170,10 +172,12 @@ hide_other_esps() { # tunaesp-device
             echo "$disk $num" >>"$HIDDEN_STATE"
             mark "hid the other ESP /dev/$(basename "$part") from the install (kernel view only)"
         else
-            mark "[WARN] could not hide the other ESP /dev/$(basename "$part")"
+            mark "[FAIL] could not hide the other ESP /dev/$(basename "$part")"
+            rc=1
         fi
     done
     udevadm settle >/dev/null 2>&1 || true
+    return "$rc"
 }
 
 unhide_other_esps() {
@@ -350,7 +354,7 @@ main() {
 
 if [ "${1:-}" = hide-esps ]; then
     mkdir -p "$RUN_DIR"
-    hide_other_esps "${2:?usage: hide-esps TUNAESP-DEVICE}"
+    hide_other_esps "${2:?usage: hide-esps TUNAESP-DEVICE}" || exit 1
     exit 0
 fi
 main "$@"

@@ -358,6 +358,18 @@ rm -f "$WORK/recipe-captured.json"
 r=$(run_agent "$WORK/stub-null-uuid.json")
 check_exit "exit code (null PARTUUID)" 1 "$r"
 
+echo
+echo "==> refuses when the pre-fisherman hook fails"
+# The Intel bootstrap hides Apple's ESP through this hook. A hook that fails
+# to hide it must stop the install: carrying on lets bootupd write the loader
+# onto Apple's partition (the review ask on PR #409).
+rm -f "$WORK/recipe-captured.json"
+r=$(run_agent "$WORK/stub_info.json" BOOTSAHI_PRE_FISHERMAN_HOOK=false)
+check_exit "exit code (pre-fisherman hook failed)" 1 "$r"
+check "no recipe generated after a failed hook" "" "$(ls "$WORK/recipe-captured.json" 2>/dev/null || true)"
+grep -q 'refusing to install' "$r/install.log" ||
+    { echo "FAIL: the refusal did not say the install was refused"; fail=1; }
+
 # ── 3. Intel Mac layout (D6): set the ESP and Linux types from basic data ───
 # diskutil cannot write a Linux or an ESP type, so the Intel app makes TUNAESP
 # (FAT32) and a root placeholder (TUNAROOT) as basic data, beside the moving

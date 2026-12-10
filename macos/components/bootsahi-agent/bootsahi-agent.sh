@@ -180,11 +180,15 @@ main() {
     build_recipe "$cfg" "$TARGET_DEV" "$ESP_DEV" "$deploy_ref" "$(bootsahi_platform)"
     # Optional: a command the bootstrap sets to adjust the kernel's view of
     # the disk after the type claim and before the install. It gets the ESP
-    # device. A failed hook only warns: it narrows what the install can see.
+    # device. A failed hook stops the install: the hook is what keeps the
+    # install away from partitions it must not touch (Apple's ESP on an
+    # Intel Mac), so carrying on could write boot files onto them.
     if [ -n "${BOOTSAHI_PRE_FISHERMAN_HOOK:-}" ]; then
         # shellcheck disable=SC2086
-        $BOOTSAHI_PRE_FISHERMAN_HOOK "$ESP_DEV" >>"$LOG_FILE" 2>&1 ||
-            log "warning: the pre-install hook failed"
+        if ! $BOOTSAHI_PRE_FISHERMAN_HOOK "$ESP_DEV" >>"$LOG_FILE" 2>&1; then
+            log "the pre-install hook failed; refusing to install"
+            exit 1
+        fi
     fi
     log "running fisherman against $deploy_ref"
     if ! "$FISHERMAN_BIN" "$RECIPE_FILE" >>"$LOG_FILE" 2>&1; then

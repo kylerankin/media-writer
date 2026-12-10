@@ -96,6 +96,7 @@ The project keeps two claims apart. They are easy to conflate (see #27):
 | **"The bootstrap handoff is green"** | `test-agent.sh` + `test-agent-disk.sh` + `test-agent-install.sh` | The agent generates a valid recipe, the recipe passes real fisherman `validate`, and a real `bootc install` succeeds end-to-end (canaries on ESP / neighbour / bootstrap / target). |
 | **"The bootstrap image contains everything it needs"** | `test-bootstrap-contents.sh` | Static verification: bootsahi-agent, enabled unit, fisherman, cosign, skopeo, jq, nmcli, blkid and a non-empty `trusted-signers.json` — all present and accounted for. Also gates a negative fixture (agent removed → must fail). |
 | **"The actual bootstrap image boots"** | `test-bootstrap-boot.sh` (opt-in) | Build, package, and boot the repo's own bootstrap under qemu+U-Boot. The deepest fidelity achievable without Apple hardware. Needs aarch64 + qemu + u-boot-qemu. |
+| **"The Intel x86_64 bootstrap boots and installs"** | `test-bootstrap-x86_64-boot.sh` (opt-in) | Build the x86_64 bootstrap, boot it on an Intel-Mac-shaped disk under qemu+OVMF, install a signed tunaOS image with fisherman, and prove the installed system starts and the protected partitions are byte-for-byte the same. Needs x86_64 + qemu + KVM; CI runs it in `macos-bootstrap-x86_64.yml`. |
 
 Payload layout & `installer_data.json` schema modeled on
 fedora-asahi kiwi-descriptions and

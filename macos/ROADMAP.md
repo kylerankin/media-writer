@@ -123,8 +123,10 @@ Phase 1, app side. The code is in [`macos-app/MacMove`](macos-app/MacMove):
       the Apple steps with pictures are not done.
 
 Intel Phase 1, agent side: the post-restart installer and the Startup Disk
-step have landed. No run on real hardware proves them yet. This does not
-change the Alpha gates above.
+step have landed, and the x86_64 bootstrap that runs them
+(`macos/bootstrap-x86_64/`) is built and boot-tested in CI on an
+Intel-Mac-shaped disk (`macos-bootstrap-x86_64.yml`). No run on real
+hardware proves them yet. This does not change the Alpha gates above.
 
 ## Catalog currency contract
 
