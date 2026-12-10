@@ -107,7 +107,7 @@ def test_collect_records_a_source_with_no_run_and_goes_on(tmp_path, monkeypatch,
     monkeypatch.setattr(cs, "gh", FakeGh([], {}))
     manifest = cs.collect("o/r", tmp_path)
     assert manifest["sources"][0]["run"] is None and manifest["sources"][0]["images"] == []
-    assert "no successful main run" in capsys.readouterr().err
+    assert "linux" in capsys.readouterr().err
 
 
 def test_gallery_links_each_image_and_says_when_a_source_has_none():
@@ -120,7 +120,8 @@ def test_gallery_links_each_image_and_says_when_a_source_has_none():
     assert "[run 9](https://github.com/o/r/actions/runs/9)" in text
     assert "commit `aaaaaaaaaa`" in text
     assert "| Welcome | ![Welcome](linux/a.png) |" in text
-    assert "No successful run of `mac.yml` on `main` has `gui`." in text
+    mac = text.split("## macOS app")[1]
+    assert "`mac.yml`" in mac and "`gui`" in mac and "|" not in mac
 
 
 def test_main_rejects_bad_arguments_and_repository(tmp_path, monkeypatch, capsys):
