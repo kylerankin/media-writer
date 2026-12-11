@@ -647,8 +647,8 @@ Other findings stay as they are; the repair log reports them. To stop the
 repair, run `sudo bootc-migrate repair --disable` before the reboot. See
 [docs/first-boot-repair.md](docs/first-boot-repair.md).
 
-If the disk unlocks with the TPM, the migration also adds a temporary TPM key
-slot that is not bound to the boot chain. The first boot of the new system
+If the disk unlocks with the TPM, the migration also adds a temporary key slot
+that is not bound to the boot chain. The first boot of the new system
 replaces it with a slot bound to PCR 7 and removes the temporary slot. Until
 then, the TPM releases the disk key for any boot chain on this computer.
 
