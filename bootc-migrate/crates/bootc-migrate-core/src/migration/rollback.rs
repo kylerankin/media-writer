@@ -177,6 +177,8 @@ pub fn run_rollback(reboot: bool, dry_run: bool) -> Result<()> {
 
     println!("Checking UEFI NVRAM boot entries...");
 
+    note_open_tpm_slots(Path::new("/sysroot/state/deploy"));
+
     let output = Command::new("efibootmgr")
         .arg("-v")
         .output()
@@ -259,6 +261,54 @@ pub fn run_rollback(reboot: bool, dry_run: bool) -> Result<()> {
     Ok(())
 }
 
+/// The `(deploy dir name, LUKS UUID, temporary key slot)` triples in the
+/// staged bridge state files under `deploy_root` — temporary TPM2 slots the
+/// migration added and the target never removed because it never reached its
+/// first boot.
+fn open_tpm_slots(deploy_root: &Path) -> Vec<(String, String, String)> {
+    let mut out = Vec::new();
+    let Ok(entries) = std::fs::read_dir(deploy_root) else {
+        return out;
+    };
+    for entry in entries.flatten() {
+        let state = entry
+            .path()
+            .join("etc")
+            .join(crate::tpm_bridge::BRIDGE_STATE_REL);
+        let Ok(text) = std::fs::read_to_string(&state) else {
+            continue;
+        };
+        for line in text.lines() {
+            let mut it = line.split_whitespace();
+            if let (Some(uuid), Some(slot)) = (it.next(), it.next()) {
+                out.push((
+                    entry.file_name().to_string_lossy().into_owned(),
+                    uuid.to_string(),
+                    slot.to_string(),
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// Name the temporary TPM2 slots a rollback would leave on the disk: a
+/// rollback before the target's first boot means the cleanup unit never runs,
+/// so the slot with no PCR binding stays. Naming is all this does — whether
+/// rollback may wipe it changes the disk-encryption guarantees of the rolled
+/// -back deployment and is the maintainer's call (PR #456 review).
+fn note_open_tpm_slots(deploy_root: &Path) {
+    for (deploy, uuid, slot) in open_tpm_slots(deploy_root) {
+        println!(
+            "Warning: the migration left a temporary TPM2 unlock key (slot {slot}) on \n\
+             /dev/disk/by-uuid/{uuid} that is not bound to any boot chain (staged under \n\
+             {deploy}). Until the new system boots once, the TPM releases the disk key for \n\
+             any boot chain on this computer. To remove it: \n\
+             systemd-cryptenroll --wipe-slot={slot} /dev/disk/by-uuid/{uuid}"
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -283,6 +333,31 @@ mod tests {
             rollback_binary_for(Path::new("/var/usrlocal/bin/bootc-rebase")),
             Path::new("/var/lib/bootc-migrate/bin/bootc-rebase")
         );
+    }
+
+    #[test]
+    fn open_tpm_slots_finds_the_staged_bridge_state() {
+        let dir = tempfile::tempdir().unwrap();
+        let deploy = dir.path().join("state/deploy/0123abcd/etc/bootc-migrate");
+        std::fs::create_dir_all(&deploy).unwrap();
+        std::fs::write(deploy.join("tpm-bridge"), "uuid-1 2 enrolled\nuuid-2 3\n").unwrap();
+        std::fs::create_dir_all(dir.path().join("state/deploy/deadbeef/etc")).unwrap();
+        assert_eq!(
+            open_tpm_slots(&dir.path().join("state/deploy")),
+            vec![
+                (
+                    "0123abcd".to_string(),
+                    "uuid-1".to_string(),
+                    "2".to_string()
+                ),
+                (
+                    "0123abcd".to_string(),
+                    "uuid-2".to_string(),
+                    "3".to_string()
+                ),
+            ]
+        );
+        assert!(open_tpm_slots(&dir.path().join("missing")).is_empty());
     }
 
     #[test]

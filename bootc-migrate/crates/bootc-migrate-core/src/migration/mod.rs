@@ -173,7 +173,12 @@ pub fn run_migration(
     )?;
 
     // #167 B4: keep TPM2 auto-unlock across the switch to systemd-boot.
-    if !dry_run && crate::preflight::readiness::tpm2_slots_need_reenrolling(report) {
+    // With `--bootloader grub2` the shim stays and PCR 7 does not change, so
+    // the bridge must not add a slot with no PCR binding.
+    if !dry_run
+        && use_systemd_boot
+        && crate::preflight::readiness::tpm2_slots_need_reenrolling(report)
+    {
         match crate::tpm_bridge::bridge_and_stage(
             &deploy_dir.join("etc"),
             &report.tpm2_unlocked_luks,

@@ -87,7 +87,9 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
   and tries again on the next boot. The source's slot stays for a boot back.
   The readiness report and the TUI say that the disk stays encrypted and
   keeps its TPM unlock. The preflight snapshot records the devices under
-  `tpm2_unlocked_luks`.
+  `tpm2_unlocked_luks`. `bootc-migrate rollback` names any temporary TPM
+  slot still on disk when a rollback happens before the new system's first
+  boot, so the cleanup unit never ran.
 
 ### Fixed (himachal, Utah to Ohio, 2026-12-04)
 - The first-boot repair checks the identity manifest on up to 8 threads

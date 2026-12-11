@@ -5,8 +5,8 @@
 //! not. After the migration to systemd-boot, PCR 7 is different, the TPM
 //! will not release the key, and the first boot asks for the passphrase
 //! ("TPM policy does not match current system state", E2E run 48680119372).
-//! The readiness report names this before the user starts, with the command
-//! that enrolls the TPM again.
+//! The readiness report names each such disk, and the migration hands its
+//! unlock over to the new boot chain (see `crate::tpm_bridge`).
 //!
 //! Parsing is kept apart from the `lsblk` and `cryptsetup` calls.
 

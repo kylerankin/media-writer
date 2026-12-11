@@ -27,9 +27,11 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 
-/// Under the target's `/etc`: one `<LUKS UUID> <temporary key slot>` line per
-/// disk. The unit runs while it exists and removes it when every disk has
-/// its new slot.
+/// Under the target's `/etc`: one `<LUKS UUID> <temporary key slot>
+/// [enrolled]` line per disk. `enrolled` records that the PCR 7 slot is
+/// already added and only the wipe of the temporary slot is left, so a
+/// retry never enrolls a second PCR 7 slot. The unit runs while the file
+/// exists and removes it when every disk has its new slot.
 pub const BRIDGE_STATE_REL: &str = "bootc-migrate/tpm-bridge";
 /// Under the target's `/etc`: the script the unit runs.
 pub const BRIDGE_SCRIPT_REL: &str = "bootc-migrate/tpm-reenroll.sh";
@@ -79,15 +81,22 @@ pub fn render_script() -> String {
 state=/etc/{BRIDGE_STATE_REL}
 [ -f "$state" ] || exit 0
 left=$(mktemp)
-while read -r uuid slot; do
+while read -r uuid slot enrolled; do
     [ -n "$uuid" ] || continue
     dev=/dev/disk/by-uuid/$uuid
-    if systemd-cryptenroll --unlock-tpm2-device=auto --tpm2-device=auto --tpm2-pcrs=7 "$dev" \
-        && systemd-cryptenroll --wipe-slot="$slot" "$dev"; then
+    if [ "$enrolled" != enrolled ]; then
+        if ! systemd-cryptenroll --unlock-tpm2-device=auto --tpm2-device=auto --tpm2-pcrs=7 "$dev"; then
+            echo "bootc-migrate: could not add a TPM2 key slot bound to PCR 7 on $dev; temporary slot $slot stays, and the next boot tries again" >&2
+            echo "$uuid $slot" >> "$left"
+            continue
+        fi
+        enrolled=enrolled
+    fi
+    if systemd-cryptenroll --wipe-slot="$slot" "$dev"; then
         echo "bootc-migrate: $dev unlocks with a TPM2 key slot bound to PCR 7; temporary slot $slot removed"
     else
-        echo "bootc-migrate: could not replace the temporary TPM2 slot $slot on $dev; it stays, and the next boot tries again" >&2
-        echo "$uuid $slot" >> "$left"
+        echo "bootc-migrate: could not remove the temporary TPM2 slot $slot on $dev; it stays, and the next boot retries the removal only" >&2
+        echo "$uuid $slot $enrolled" >> "$left"
     fi
 done < "$state"
 if [ -s "$left" ]; then
@@ -153,10 +162,10 @@ fn luks_json(dev: &str) -> Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-/// Add the temporary TPM2 slot on each device; the `(LUKS UUID, slot)` of
-/// each.
-fn add_temporary_slots(devices: &[String]) -> Result<Vec<(String, String)>> {
-    let mut entries = Vec::new();
+/// Add the temporary TPM2 slot on each device, appending the
+/// `(LUKS UUID, slot)` of each to `entries` as it goes, so a later failure
+/// can wipe the earlier ones.
+fn add_temporary_slots(devices: &[String], entries: &mut Vec<(String, String)>) -> Result<()> {
     for dev in devices {
         let uuid = Command::new("cryptsetup")
             .args(["luksUUID", dev])
@@ -178,22 +187,38 @@ fn add_temporary_slots(devices: &[String]) -> Result<Vec<(String, String)>> {
         if !status.success() {
             bail!("systemd-cryptenroll could not add a temporary TPM2 slot on {dev}");
         }
-        let slot = new_tpm2_keyslot(&before, &luks_json(dev)?)
-            .ok_or_else(|| anyhow!("cannot find the new TPM2 slot on {dev}"))?;
+        let slot = new_tpm2_keyslot(&before, &luks_json(dev)?).ok_or_else(|| {
+            anyhow!(
+                "a temporary TPM2 slot was added on {dev} but its number cannot be \n\
+                     identified; wipe it by hand (systemd-cryptenroll --wipe-slot=<n> {dev}) \n\
+                     before continuing"
+            )
+        })?;
         println!(
             "[tpm] {dev}: temporary TPM2 key slot {slot} for the first boot of the new system"
         );
         entries.push((uuid, slot));
     }
-    Ok(entries)
+    Ok(())
 }
 
 /// Add the temporary slots and arm the unit in the staged `etc_dir`. On a
-/// failure, nothing is armed: the first boot then asks for the passphrase,
-/// as the readiness report warned it might.
+/// failure, the slots already added are wiped again and nothing is armed: no
+/// orphan slot without a PCR binding is left behind, and the first boot asks
+/// for the passphrase, as the readiness report warned it might.
 pub fn bridge_and_stage(etc_dir: &Path, devices: &[String]) -> Result<usize> {
-    let entries = add_temporary_slots(devices)?;
-    install(etc_dir, &entries)?;
+    let mut entries: Vec<(String, String)> = Vec::new();
+    let result =
+        add_temporary_slots(devices, &mut entries).and_then(|()| install(etc_dir, &entries));
+    if let Err(e) = result {
+        for (uuid, slot) in &entries {
+            let dev = format!("/dev/disk/by-uuid/{uuid}");
+            let _ = Command::new("systemd-cryptenroll")
+                .args([format!("--wipe-slot={slot}"), dev])
+                .status();
+        }
+        return Err(e);
+    }
     Ok(entries.len())
 }
 
@@ -228,6 +253,14 @@ mod tests {
         assert!(
             script.contains("exit 1"),
             "a failure keeps the state for the next boot"
+        );
+        // The enroll and the wipe are separate steps: a retry that only has
+        // the wipe left must not enroll another PCR 7 slot.
+        assert!(script.contains("[ \"$enrolled\" != enrolled ]"));
+        assert!(script.contains("echo \"$uuid $slot $enrolled\" >> \"$left\""));
+        assert!(
+            !script.contains("--tpm2-pcrs=7 \"$dev\" \\\\"),
+            "the enroll is not chained into the wipe with &&"
         );
         let unit = render_unit();
         assert!(unit.contains(&format!("ConditionPathExists=/etc/{BRIDGE_STATE_REL}")));
