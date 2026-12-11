@@ -302,7 +302,7 @@ fn note_open_tpm_slots(deploy_root: &Path) {
         println!(
             "Warning: the migration left a temporary TPM2 unlock key (slot {slot}) on \n\
              /dev/disk/by-uuid/{uuid} that is not bound to any boot chain (staged under \n\
-             {deploy}). Until the new system boots once, the TPM releases the disk key for \n\
+             {deploy}). While it exists, the TPM releases the disk key for \n\
              any boot chain on this computer. To remove it: \n\
              systemd-cryptenroll --wipe-slot={slot} /dev/disk/by-uuid/{uuid}"
         );

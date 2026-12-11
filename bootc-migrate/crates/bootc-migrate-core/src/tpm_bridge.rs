@@ -203,21 +203,32 @@ fn add_temporary_slots(devices: &[String], entries: &mut Vec<(String, String)>) 
 }
 
 /// Add the temporary slots and arm the unit in the staged `etc_dir`. On a
-/// failure, the slots already added are wiped again and nothing is armed: no
-/// orphan slot without a PCR binding is left behind, and the first boot asks
-/// for the passphrase, as the readiness report warned it might.
+/// failure, the slots already added are wiped again. If a wipe fails, the
+/// error names the leftover slot and the command that removes it, so an
+/// unbound slot is never left behind silently.
 pub fn bridge_and_stage(etc_dir: &Path, devices: &[String]) -> Result<usize> {
     let mut entries: Vec<(String, String)> = Vec::new();
     let result =
         add_temporary_slots(devices, &mut entries).and_then(|()| install(etc_dir, &entries));
     if let Err(e) = result {
+        let mut stuck = Vec::new();
         for (uuid, slot) in &entries {
             let dev = format!("/dev/disk/by-uuid/{uuid}");
-            let _ = Command::new("systemd-cryptenroll")
-                .args([format!("--wipe-slot={slot}"), dev])
-                .status();
+            let ok = Command::new("systemd-cryptenroll")
+                .args([format!("--wipe-slot={slot}"), dev.clone()])
+                .status()
+                .is_ok_and(|s| s.success());
+            if !ok {
+                stuck.push(format!("systemd-cryptenroll --wipe-slot={slot} {dev}"));
+            }
         }
-        return Err(e);
+        if stuck.is_empty() {
+            return Err(e);
+        }
+        return Err(e.context(format!(
+            "a temporary TPM2 slot with no PCR binding could not be removed; run: {}",
+            stuck.join("; ")
+        )));
     }
     Ok(entries.len())
 }
