@@ -59,6 +59,34 @@ pub fn tpm2_keyslots(luks_json: &str) -> BTreeSet<String> {
         .collect()
 }
 
+/// Whether `slot` is the temporary, boot-chain-unbound key slot the
+/// migration adds, per `luks_json`: the slot still exists in the LUKS
+/// keyslot table, a `systemd-tpm2` token points at it, and that token has
+/// an empty `tpm2-pcrs` list. A slot bound to PCRs, one no token names, or
+/// one that is gone is not ours to wipe.
+pub fn is_unbound_tpm2_slot(luks_json: &str, slot: &str) -> bool {
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(luks_json) else {
+        return false;
+    };
+    let exists = value
+        .get("keyslots")
+        .and_then(|k| k.as_object())
+        .is_some_and(|slots| slots.contains_key(slot));
+    let Some(tokens) = value.get("tokens").and_then(|t| t.as_object()) else {
+        return false;
+    };
+    exists
+        && tokens.values().any(|t| {
+            t.get("type").and_then(|v| v.as_str()) == Some("systemd-tpm2")
+                && t.get("keyslots")
+                    .and_then(|k| k.as_array())
+                    .is_some_and(|slots| slots.iter().any(|s| s.as_str() == Some(slot)))
+                && t.get("tpm2-pcrs")
+                    .and_then(|p| p.as_array())
+                    .is_some_and(|pcrs| pcrs.is_empty())
+        })
+}
+
 /// The one key slot that `after` has and `before` does not.
 pub fn new_tpm2_keyslot(before: &str, after: &str) -> Option<String> {
     let before = tpm2_keyslots(before);
@@ -151,7 +179,10 @@ pub fn install(etc_dir: &Path, entries: &[(String, String)]) -> Result<()> {
     Ok(())
 }
 
-fn luks_json(dev: &str) -> Result<String> {
+/// The LUKS metadata JSON of `dev` (`cryptsetup luksDump
+/// --dump-json-metadata`). Shared with the rollback path, which must read
+/// the same metadata the bridge used to add a slot.
+pub fn luks_json(dev: &str) -> Result<String> {
     let out = Command::new("cryptsetup")
         .args(["luksDump", "--dump-json-metadata", dev])
         .output()
@@ -219,15 +250,36 @@ pub fn bridge_and_stage(etc_dir: &Path, devices: &[String]) -> Result<usize> {
                 .status()
                 .is_ok_and(|s| s.success());
             if !ok {
-                stuck.push(format!("systemd-cryptenroll --wipe-slot={slot} {dev}"));
+                stuck.push((uuid.clone(), slot.clone()));
             }
         }
+        // #460: install() writes the state file before it enables the unit,
+        // so a failure after the write leaves a state file naming slots this
+        // cleanup already wiped. A later rollback would then read it and name
+        // slot numbers that are gone — or worse, hold a different key. Keep
+        // only the slots that are still on disk.
+        let state = etc_dir.join(BRIDGE_STATE_REL);
+        let left: String = stuck
+            .iter()
+            .map(|(uuid, slot)| format!("{uuid} {slot}\n"))
+            .collect();
+        let _ = if left.is_empty() {
+            std::fs::remove_file(&state)
+        } else {
+            std::fs::write(&state, left)
+        };
         if stuck.is_empty() {
             return Err(e);
         }
+        let cmds: Vec<String> = stuck
+            .iter()
+            .map(|(uuid, slot)| {
+                format!("systemd-cryptenroll --wipe-slot={slot} /dev/disk/by-uuid/{uuid}")
+            })
+            .collect();
         return Err(e.context(format!(
             "a temporary TPM2 slot with no PCR binding could not be removed; run: {}",
-            stuck.join("; ")
+            cmds.join("; ")
         )));
     }
     Ok(entries.len())
@@ -250,6 +302,26 @@ mod tests {
             None,
             "two new slots are ambiguous"
         );
+    }
+
+    #[test]
+    fn only_the_unbound_temporary_slot_is_wipeable() {
+        // The migration's temporary slot: exists, a systemd-tpm2 token names
+        // it, and that token has an empty tpm2-pcrs list.
+        assert!(is_unbound_tpm2_slot(AFTER, "2"));
+        // A slot bound to PCRs is not ours to wipe (the source's slot, or the
+        // PCR 7 slot the first-boot unit enrolls).
+        assert!(!is_unbound_tpm2_slot(AFTER, "1"));
+        // A slot no token names.
+        assert!(!is_unbound_tpm2_slot(AFTER, "0"));
+        // A slot that is gone from the keyslot table.
+        let gone = r#"{"keyslots":{"0":{}},"tokens":{"0":{"type":"systemd-tpm2","keyslots":["1"],"tpm2-pcrs":[]}}}"#;
+        assert!(!is_unbound_tpm2_slot(gone, "1"));
+        // A token of another type does not count.
+        let other = r#"{"keyslots":{"0":{},"1":{}},"tokens":{"0":{"type":" passphrase","keyslots":["1"],"tpm2-pcrs":[]}}}"#;
+        assert!(!is_unbound_tpm2_slot(other, "1"));
+        // Unparseable metadata is never wipeable.
+        assert!(!is_unbound_tpm2_slot("not json", "1"));
     }
 
     #[test]

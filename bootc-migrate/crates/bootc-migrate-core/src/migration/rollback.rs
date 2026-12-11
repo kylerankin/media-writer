@@ -177,7 +177,7 @@ pub fn run_rollback(reboot: bool, dry_run: bool) -> Result<()> {
 
     println!("Checking UEFI NVRAM boot entries...");
 
-    note_open_tpm_slots(Path::new("/sysroot/state/deploy"));
+    wipe_open_tpm_slots(Path::new("/sysroot/state/deploy"), dry_run);
 
     let output = Command::new("efibootmgr")
         .arg("-v")
@@ -292,13 +292,39 @@ fn open_tpm_slots(deploy_root: &Path) -> Vec<(String, String, String)> {
     out
 }
 
-/// Name the temporary TPM2 slots a rollback would leave on the disk: a
-/// rollback before the target's first boot means the cleanup unit never runs,
-/// so the slot with no PCR binding stays. Naming is all this does — whether
-/// rollback may wipe it changes the disk-encryption guarantees of the rolled
-/// -back deployment and is the maintainer's call (PR #456 review).
-fn note_open_tpm_slots(deploy_root: &Path) {
+/// Remove the temporary TPM2 slots a rollback would otherwise leave on the
+/// disk: a rollback before the target's first boot means the cleanup unit
+/// never runs, so the slot with no PCR binding stays and the TPM would keep
+/// releasing the disk key to any boot chain. A slot is wiped only when the
+/// device's LUKS metadata proves it is still the migration's temporary slot:
+/// the slot exists, a `systemd-tpm2` token points at it, and that token has
+/// an empty `tpm2-pcrs` list (maintainer decision, PR #456 review). If any
+/// check fails, or the wipe fails, the slot stays and the warning names it
+/// with the exact command that removes it.
+fn wipe_open_tpm_slots(deploy_root: &Path, dry_run: bool) {
     for (deploy, uuid, slot) in open_tpm_slots(deploy_root) {
+        let dev = format!("/dev/disk/by-uuid/{uuid}");
+        if dry_run {
+            println!(
+                "[DRY RUN] Would remove the temporary TPM2 unlock key (slot {slot}) \n\
+                 from {dev} if it is still the migration's unbound slot."
+            );
+            continue;
+        }
+        let is_ours = crate::tpm_bridge::luks_json(&dev)
+            .map(|json| crate::tpm_bridge::is_unbound_tpm2_slot(&json, &slot))
+            .unwrap_or(false);
+        if is_ours {
+            let ok = Command::new("systemd-cryptenroll")
+                .args([format!("--wipe-slot={slot}"), dev.clone()])
+                .status()
+                .is_ok_and(|s| s.success());
+            if ok {
+                println!("Removed the temporary TPM2 unlock key (slot {slot}) from {dev}.");
+                drop_state_line(deploy_root, &deploy, &uuid, &slot);
+                continue;
+            }
+        }
         println!(
             "Warning: the migration left a temporary TPM2 unlock key (slot {slot}) on \n\
              /dev/disk/by-uuid/{uuid} that is not bound to any boot chain (staged under \n\
@@ -306,6 +332,31 @@ fn note_open_tpm_slots(deploy_root: &Path) {
              any boot chain on this computer. To remove it: \n\
              systemd-cryptenroll --wipe-slot={slot} /dev/disk/by-uuid/{uuid}"
         );
+    }
+}
+
+/// Drop one `(uuid, slot)` line from the staged bridge state file, so a
+/// second rollback does not act on a slot that is already gone. The file is
+/// removed once its last line is gone.
+fn drop_state_line(deploy_root: &Path, deploy: &str, uuid: &str, slot: &str) {
+    let state = deploy_root
+        .join(deploy)
+        .join("etc")
+        .join(crate::tpm_bridge::BRIDGE_STATE_REL);
+    let Ok(text) = std::fs::read_to_string(&state) else {
+        return;
+    };
+    let left: Vec<&str> = text
+        .lines()
+        .filter(|line| {
+            let mut it = line.split_whitespace();
+            !(it.next() == Some(uuid) && it.next() == Some(slot))
+        })
+        .collect();
+    if left.is_empty() {
+        let _ = std::fs::remove_file(&state);
+    } else {
+        let _ = std::fs::write(&state, format!("{}\n", left.join("\n")));
     }
 }
 
@@ -358,6 +409,28 @@ mod tests {
             ]
         );
         assert!(open_tpm_slots(&dir.path().join("missing")).is_empty());
+    }
+
+    #[test]
+    fn a_wiped_slot_leaves_the_staged_state_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let etc = dir.path().join("state/deploy/0123abcd/etc/bootc-migrate");
+        std::fs::create_dir_all(&etc).unwrap();
+        let state = etc.join("tpm-bridge");
+        std::fs::write(&state, "uuid-1 2 enrolled\nuuid-2 3\n").unwrap();
+
+        // One line dropped, the other kept.
+        drop_state_line(&dir.path().join("state/deploy"), "0123abcd", "uuid-1", "2");
+        assert_eq!(std::fs::read_to_string(&state).unwrap(), "uuid-2 3\n");
+
+        // The last line gone: the file itself goes, so a second rollback has
+        // nothing left to act on.
+        drop_state_line(&dir.path().join("state/deploy"), "0123abcd", "uuid-2", "3");
+        assert!(!state.exists());
+
+        // A missing file or deploy is a no-op, not a panic.
+        drop_state_line(&dir.path().join("state/deploy"), "0123abcd", "uuid-9", "9");
+        drop_state_line(&dir.path().join("state/deploy"), "nosuch", "uuid-2", "3");
     }
 
     #[test]

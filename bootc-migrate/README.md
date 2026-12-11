@@ -651,6 +651,9 @@ If the disk unlocks with the TPM, the migration also adds a temporary key slot
 that is not bound to the boot chain. The first boot of the new system
 replaces it with a slot bound to PCR 7 and removes the temporary slot. Until
 then, the TPM releases the disk key for any boot chain on this computer.
+`bootc-migrate rollback` removes that temporary slot itself: it checks the
+LUKS metadata first and wipes only the slot the migration added, so a rollback
+before the first boot does not leave the disk unlocked for any boot chain.
 
 The login screen comes after the repair. With many files in the homes, this
 can take some time. The boot splash and the console show the progress, for
