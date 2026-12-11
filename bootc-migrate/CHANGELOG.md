@@ -77,6 +77,18 @@ The binary embeds the git SHA at build time (`bootc-migrate --version`).
   pull. A power cut no longer makes the next run fail just because the earlier
   run left target data behind.
 
+### Fixed (TPM2 unlock, #167 B4)
+- A LUKS root that unlocks with the TPM keeps unlocking with it after the
+  switch to systemd-boot, with no passphrase prompt. Shim measures itself
+  into PCR 7 and systemd-boot does not. So the migration adds a temporary
+  TPM2 key slot bound to no PCRs, and a one-shot unit on the new system
+  enrolls a slot bound to PCR 7 as systemd-boot measures it and then removes
+  the temporary slot. When a step fails, the unit keeps the temporary slot
+  and tries again on the next boot. The source's slot stays for a boot back.
+  The readiness report and the TUI say that the disk stays encrypted and
+  keeps its TPM unlock. The preflight snapshot records the devices under
+  `tpm2_unlocked_luks`.
+
 ### Fixed (himachal, Utah to Ohio, 2026-12-04)
 - The first-boot repair checks the identity manifest on up to 8 threads
   (`BOOTC_MIGRATE_REPAIR_JOBS`). It shows its progress on the boot splash
