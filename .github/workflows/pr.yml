@@ -1,10 +1,10 @@
 name: PR
 
-# The one entry workflow for pull requests (tuna-os/.github docs/WORKFLOWS.md,
-# reusable-pr-changes). Each workflow below used to trigger on pull_request
-# itself, with its own `on.paths`. This workflow detects the changed paths
-# once, calls each of them as a reusable workflow gated on the result, and
-# skips drafts: `ready_for_review` starts the full run.
+# The one entry workflow for pull requests. Each workflow below used to
+# trigger on pull_request itself, with its own `on.paths`. This workflow
+# detects the changed paths once (.github/scripts/pr-changes.py, in this
+# repository), calls each of them as a reusable workflow gated on the result,
+# and skips drafts: `ready_for_review` starts the full run.
 #
 # Each filter below is the `pull_request.paths` list the called workflow used
 # to carry, so every lane runs for the same pull requests as before. A filter
@@ -25,6 +25,31 @@ name: PR
 # costs no runner. It uses `!cancelled()`, not `always()`: when a newer push
 # cancels a run, an `always()` job still waits for a runner, and the newer run
 # waits in the concurrency group behind it.
+#
+# Secrets and write scopes are unchanged from the direct pull_request runs.
+# This workflow triggers on `pull_request`, never `pull_request_target`, so a
+# fork pull request gets no secrets and a read-only token, exactly as the
+# direct runs did. The five lanes that forward secrets or raise a permission
+# above the `contents: read` default reach exactly the same runs as before:
+#
+#   bootc-migrate-catalog (contents: write ceiling) — only its `publish` job
+#     declares contents: write, and that job runs on `main` only.
+#   iso-builder-ci (id-token, attestations ceilings) — only `native-linux`
+#     (id-token) and the dispatch-only `full-matrix` (both) declare them; the
+#     same jobs asked for the same scopes when this workflow ran directly.
+#   macos-bootsahi-app-build (six secrets) — the secrets its pull_request run
+#     read before, and no more; each is empty for a fork, as before, and the
+#     package job then builds unsigned.
+#   windows-winui-preview (contents, actions ceilings; two secrets) — only
+#     `publish-preview` declares the write scopes, and it runs on a release or
+#     a dispatch, never on a pull request. The two certificate secrets are the
+#     ones its signing steps read before.
+#   Every other lane forwards no secrets and takes the `contents: read`
+#     default. `windows/tests/unit/test_workflow_safety.py` enforces all of
+#     this: no called workflow may live outside this repository, every
+#     forwarded secret must be read by the lane it is forwarded to, and every
+#     permission granted here must be one the called workflow's own jobs ask
+#     for.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -44,15 +69,19 @@ jobs:
     # A failed or skipped detection leaves `detected` empty, which runs every
     # gated job rather than skipping it.
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
-      pull-requests: read
-    uses: tuna-os/.github/.github/workflows/reusable-pr-changes.yml@ed1224ffb366a0f30c1a65d7f2d2074f24b3662a # main; Renovate bumps the digest
-    with:
-      # Filter names are the called workflows' file names. The patterns are
-      # matched by picomatch, where `**.md` matches only the top directory, so
-      # GitHub's `**.md` is written `**/*.md` here.
-      filters: |
+    outputs:
+      detected: ${{ steps.detect.outputs.detected }}
+      changes: ${{ steps.detect.outputs.changes }}
+    env:
+      # Filter names are the called workflows' file names. The patterns use
+      # GitHub's `on.paths` dialect: `*` and `?` stay inside one path segment,
+      # `**` crosses segments, and a leading `**/` matches zero or more
+      # directories (.github/scripts/pr-changes.py).
+      FILTERS: |
         bootc-migrate-catalog:
           - 'bootc-migrate/catalog/**'
           - '.github/workflows/bootc-migrate-catalog.yml'
@@ -234,6 +263,16 @@ jobs:
           - 'windows/packaging/admx.py'
           - 'windows/tests/unit/test_msi_ids.py'
           - 'brand/brand.json'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # The PR merge commit and its base parent.
+          fetch-depth: 2
+          persist-credentials: false
+      - id: detect
+        run: |
+          set -euo pipefail
+          git diff --name-only HEAD^1 HEAD | tee /dev/stderr | .github/scripts/pr-changes.py >> "$GITHUB_OUTPUT"
 
   actionlint:
     needs: changes
