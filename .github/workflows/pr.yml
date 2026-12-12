@@ -45,7 +45,7 @@ name: PR
 #     a dispatch, never on a pull request. The two certificate secrets are the
 #     ones its signing steps read before.
 #   Every other lane forwards no secrets and takes the `contents: read`
-#     default. `windows/tests/unit/test_workflow_safety.py` enforces all of
+#     default. `windows/tests/unit/test_pr_entry.py` enforces all of
 #     this: no called workflow may live outside this repository, every
 #     forwarded secret must be read by the lane it is forwarded to, and every
 #     permission granted here must be one the called workflow's own jobs ask
