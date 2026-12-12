@@ -14,11 +14,12 @@ record=json.loads((folder/'provenance.json').read_text())
 # or after the wootc checkpoint named in historicalCandidateCheckpoint: two
 # wootc-era workflow paths that no longer exist here and four test/helper
 # files that have changed since. Their drift is reported in the output instead
-# of failing the audit. The evidence policy here is the owner's ruling from
-# upstream: tuna-os/media-writer#192 was closed as completed by d7f7041 on
-# upstream main, which merged this same report-drift fix with a broader
-# tolerance. The allowlist narrows that ruling to the six known pins; any
-# other source drift, including every evidence file, still fails the audit.
+# of failing the audit. Upstream precedent: tuna-os/media-writer#192 was
+# closed by d7f7041 (merged via tuna-os/media-writer#191), which applies the
+# same report-drift fix with a broader tolerance; maintainer acceptance for
+# this repo is being tracked on projectbluefin/media-writer#500. The
+# allowlist narrows that precedent to the six known pins; any other source
+# drift, including every evidence file, still fails the audit.
 EVIDENCE='docs/experiments/evidence/'
 MOVED_SINCE_CHECKPOINT={
     '.github/workflows/linux-package-execute.yml',
