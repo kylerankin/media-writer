@@ -107,3 +107,25 @@ def test_pr_yml_changes_job_is_inline():
     changes = pr['jobs']['changes']
     assert 'uses' not in changes, 'the changes job must stay in this repository'
     assert set(changes['outputs']) == {'detected', 'changes'}
+    # Rename detection would report a moved file under its new path only, so
+    # the old path's lane filter would miss the move (media-writer#477 review).
+    steps = '\n'.join(step.get('run', '') for step in changes['steps'])
+    assert '--no-renames' in steps, 'the changes job must diff with --no-renames'
+
+
+def test_merge_queue_runs_the_same_entry_workflow():
+    """`required-checks` must report on both events under one name (#477 review).
+
+    The merge queue triggers pr.yml, and the called workflows carry no
+    merge_group trigger of their own, so no bare sentinel name exists on a
+    pull request and no bare name is the queue's.
+    """
+    pr = yaml.safe_load((HERE.parent / 'workflows/pr.yml').read_text())
+    assert 'merge_group' in pr[True], 'pr.yml must trigger on merge_group'
+    for name, workflow in pr['jobs'].items():
+        if 'uses' not in workflow:
+            continue
+        called = yaml.safe_load((HERE.parent.parent / workflow['uses'][len('$/'):]).read_text())
+        assert 'merge_group' not in called[True], (
+            f'{name} still carries its own merge_group trigger; the merge queue '
+            f'reaches it through pr.yml instead')

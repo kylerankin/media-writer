@@ -7,7 +7,6 @@ on:
   push:
     branches: [main]
     paths: [".github/**"]
-  merge_group:
   workflow_dispatch:
 
 permissions:

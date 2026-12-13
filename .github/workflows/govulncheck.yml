@@ -17,7 +17,7 @@ on:
       - .github/workflows/govulncheck.yml
   # Pull requests reach this workflow through pr.yml.
   workflow_call:
-  merge_group:
+  # The merge queue reaches it through pr.yml too (#477 review).
   schedule:
     - cron: '23 6 * * 1'
   workflow_dispatch:
