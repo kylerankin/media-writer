@@ -12,17 +12,25 @@ name: PR
 # not report at all, and a job skipped by its `if:` reports Skipped, which
 # satisfies a required check.
 #
-# push, merge_group, schedule, release and workflow_dispatch are not handled
-# here. The called workflows keep those triggers and run exactly as before.
+# push, schedule, release and workflow_dispatch are not handled here. The
+# called workflows keep those triggers and run exactly as before. The one
+# exception is merge_group: it triggers here too and the called workflows
+# lost their own merge_group trigger, so the merge queue runs the same
+# fan-out and the same check names as a pull request (#477 review).
 # drop-bot-review-requests.yml stays on its own pull_request trigger: it is
 # housekeeping on opened/reopened/ready_for_review, not a check.
 #
 # Check names. A job in a called workflow reports as `<caller job> / <job>`,
-# for example `bootc-migrate-ci / required-checks`. The `required-checks` job
-# at the end of this file reports one context for the whole pull request. It
-# is skipped (and Skipped passes) when every lane succeeded or was skipped,
-# and runs and fails when a lane failed or was cancelled. So the passing path
-# costs no runner. It uses `!cancelled()`, not `always()`: when a newer push
+# for example `bootc-migrate-ci / required-checks`. The `required-checks`
+# job at the end of this file reports one context for the whole pull request
+# and for the merge queue alike: a job of this workflow keeps its own name on
+# both events, and it is skipped (and Skipped passes) when every lane
+# succeeded or was skipped, and runs and fails when a lane failed or was
+# cancelled. Branch protection should require this one context, `required-checks`;
+# the five bare sentinels it replaces (`actionlint`, `lockfile`, `zizmor`,
+# `helper-required`, `windows-ci-required`) only ever reported on one of the
+# two events, so no protection setting could accept both. It uses
+# `!cancelled()`, not `always()`: when a newer push
 # cancels a run, an `always()` job still waits for a runner, and the newer run
 # waits in the concurrency group behind it.
 #
@@ -53,6 +61,9 @@ name: PR
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+  # The merge queue runs this same fan-out, so `required-checks` reports on
+  # both events under the same name (#477 review).
+  merge_group:
 
 permissions:
   contents: read
@@ -272,7 +283,10 @@ jobs:
       - id: detect
         run: |
           set -euo pipefail
-          git diff --name-only HEAD^1 HEAD | tee /dev/stderr | .github/scripts/pr-changes.py >> "$GITHUB_OUTPUT"
+          # --no-renames: rename detection reports a moved file under its new
+          # path only, and the old path's lane filter would miss the move
+          # (#477 review).
+          git diff --no-renames --name-only HEAD^1 HEAD | tee /dev/stderr | .github/scripts/pr-changes.py >> "$GITHUB_OUTPUT"
 
   actionlint:
     needs: changes
