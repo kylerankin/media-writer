@@ -16,7 +16,9 @@ name: PR
 # called workflows keep those triggers and run exactly as before. The one
 # exception is merge_group: it triggers here too and the called workflows
 # lost their own merge_group trigger, so the merge queue runs the same
-# fan-out and the same check names as a pull request (#477 review).
+# fan-out and the same check names as a pull request (#477 review) — apart
+# from the lanes gated out of the queue below (the secret/write-ceiling
+# lanes, and bootc-migrate-ci whose base-ref gate is empty on merge_group).
 # drop-bot-review-requests.yml stays on its own pull_request trigger: it is
 # housekeeping on opened/reopened/ready_for_review, not a check.
 #
@@ -37,8 +39,18 @@ name: PR
 # Secrets and write scopes are unchanged from the direct pull_request runs.
 # This workflow triggers on `pull_request`, never `pull_request_target`, so a
 # fork pull request gets no secrets and a read-only token, exactly as the
-# direct runs did. The five lanes that forward secrets or raise a permission
-# above the `contents: read` default reach exactly the same runs as before:
+# direct runs did. The four lanes that forward secrets or raise a permission
+# above the `contents: read` default are gated to `pull_request` only
+# (`github.event_name != 'merge_group'` in their `if:`): a merge-queue run
+# has full repository secrets whoever wrote the pull request, so letting a
+# queued fork-origin change run those lanes would hand it the signing
+# secrets it never saw on its pull_request run. They also stay out of the
+# queue's runner spend. `bootc-migrate-ci` is PR-only for a different
+# reason: its `github.base_ref == 'main'` gate is empty on `merge_group`,
+# so the heavy QEMU E2E lane is skipped in the queue, as it was before this
+# workflow had any queue trigger. The remaining lanes run on both events,
+# under the same check names. The gated lanes reach exactly the same
+# pull-request runs as before:
 #
 #   bootc-migrate-catalog (contents: write ceiling) — only its `publish` job
 #     declares contents: write, and that job runs on `main` only.
@@ -307,6 +319,7 @@ jobs:
     if: >-
       !cancelled() &&
       (github.event_name != 'pull_request' || !github.event.pull_request.draft) &&
+      github.event_name != 'merge_group' &&
       (needs.changes.outputs.detected != 'true' || contains(needs.changes.outputs.changes, '"bootc-migrate-catalog"'))
     permissions:
       # The ceiling for the called workflow. Only its `publish` job takes
@@ -362,6 +375,7 @@ jobs:
     if: >-
       !cancelled() &&
       (github.event_name != 'pull_request' || !github.event.pull_request.draft) &&
+      github.event_name != 'merge_group' &&
       (needs.changes.outputs.detected != 'true' || contains(needs.changes.outputs.changes, '"iso-builder-ci"'))
     permissions:
       # The ceiling for the called workflow: native-linux and full-matrix
@@ -384,6 +398,7 @@ jobs:
     if: >-
       !cancelled() &&
       (github.event_name != 'pull_request' || !github.event.pull_request.draft) &&
+      github.event_name != 'merge_group' &&
       (needs.changes.outputs.detected != 'true' || contains(needs.changes.outputs.changes, '"macos-bootsahi-app-build"'))
     uses: $/.github/workflows/macos-bootsahi-app-build.yml
     # The secrets its pull_request run read before. They are empty for a fork
@@ -520,6 +535,7 @@ jobs:
     if: >-
       !cancelled() &&
       (github.event_name != 'pull_request' || !github.event.pull_request.draft) &&
+      github.event_name != 'merge_group' &&
       (needs.changes.outputs.detected != 'true' || contains(needs.changes.outputs.changes, '"windows-winui-preview"'))
     permissions:
       # The ceiling for the called workflow. Only its publish-preview job

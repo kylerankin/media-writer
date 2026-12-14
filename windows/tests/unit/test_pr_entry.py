@@ -63,6 +63,24 @@ class PrEntry(unittest.TestCase):
                     self.assertIn(f'secrets.{secret}', called)
                     self.assertEqual(job['secrets'][secret], f'${{{{ secrets.{secret} }}}}')
 
+    def test_secret_and_write_lanes_stay_out_of_the_merge_queue(self):
+        """Merge-queue runs have full secrets whoever wrote the PR.
+
+        A lane that forwards signing secrets or is granted a write scope
+        above the default must stay pull_request-only, or queued
+        fork-origin code would receive secrets its pull_request run never
+        saw (#477 review, merge_group security finding).
+        """
+        for name, job in pr()['jobs'].items():
+            granted = {scope for scope, level in (job.get('permissions') or {}).items()
+                       if level == 'write'}
+            if 'secrets' not in job and not granted:
+                continue
+            with self.subTest(job=name):
+                self.assertIn("github.event_name != 'merge_group'", job['if'],
+                              f'{name} forwards secrets or write scopes but '
+                              f'also runs in the merge queue')
+
     def test_write_scopes_are_ones_the_called_workflow_asks_for(self):
         """The caller's permissions are a ceiling: a grant unlocks nothing the
         called workflow's own jobs do not already request on a direct run."""
