@@ -104,8 +104,9 @@ required-checks" rule and the round-robin schedule.
 
 Two more things worth knowing:
 
-- A **direct push to `main`** skips CI entirely, and if it carries a version
-  bump it releases. Don't do that.
+- A **direct push to `main`** gets no CI run before it lands: CI runs only
+  afterwards, alongside the release. If it carries a version bump, it releases
+  anyway. Don't do that.
 - The commit that gets released is the **squashed merge commit**, not the pull
   request head that E2E actually ran on. Those are identical in content unless
   `main` moved between the E2E run and the merge. The merge queue is on, but
