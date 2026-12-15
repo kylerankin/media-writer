@@ -91,13 +91,15 @@ a commit that is not the head of `main`.
 
 ### What gates a release
 
-Nothing in `bootc-migrate-release.yml`. The gate is `required-checks` in `bootc-migrate-ci.yml` — the
-single context branch protection watches — and every other gate feeds into
-it, the `e2e` job included. No pull request reaches `main` without CI *and*
-its round-robin slice of the gating E2E cells green on its head commit; the
-nightly run covers the full matrix. `docs/testing.md` records the incident
-that established the "everything feeds required-checks" rule and the
-round-robin schedule.
+Nothing in `bootc-migrate-release.yml`. The gate is `required-checks` in `bootc-migrate-ci.yml`,
+and every other gate feeds into it, the `e2e` job included. `main` does not
+require that check today. The only active ruleset, `Merge queue (main)`, lists
+no required status checks, so nothing blocks a merge on a failing or still
+running check. A red `required-checks` never stops a merge. Check the
+conclusion on the head commit before merging a version bump; a pull request
+can reach `main` with CI red, and the nightly run covers the full matrix.
+`docs/testing.md` records the incident that established the "everything feeds
+required-checks" rule and the round-robin schedule.
 
 Two consequences worth knowing:
 
@@ -117,8 +119,9 @@ way to fail that has nothing to do with releasing.
 
 ## Before merging a version bump
 
-Items 1-3 are the ones `required-checks` already enforces, listed so you know
-what is standing between the bump and a publish. Items 4 and 5 are yours: no
+Items 1-3 are the ones `required-checks` aggregates, listed so you know
+what is standing between the bump and a publish. No ruleset enforces them on
+`main` today, so check them yourself. Items 4 and 5 are yours: no
 check can tell whether the changelog describes what is about to ship.
 
 1. `just check` — clippy, rustfmt, unit tests, shellcheck. *(CI: `validate`.)*
